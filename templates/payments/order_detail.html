@@ -1,0 +1,313 @@
+{% extends 'base.html' %}
+
+{% block title %}Order #{{ order.order_number }} - CodeLearn{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <h2>Order Details</h2>
+    <a href="{% url 'payments:order_history' %}" class="btn btn-outline-secondary">
+      <i class="fas fa-arrow-left"></i> Back to Orders
+    </a>
+  </div>
+
+  <div class="row">
+    <div class="col-lg-8">
+      <!-- Order Info -->
+      <div class="card mb-4">
+        <div class="card-header bg-primary text-white">
+          <h5 class="mb-0">Order Information</h5>
+        </div>
+        <div class="card-body">
+          <div class="row mb-3">
+            <div class="col-6">
+              <strong>Order Number:</strong>
+            </div>
+            <div class="col-6 text-end">{{ order.order_number }}</div>
+          </div>
+
+          <div class="row mb-3">
+            <div class="col-6">
+              <strong>Order Date:</strong>
+            </div>
+            <div class="col-6 text-end">
+              {{ order.created_at|date:"F d, Y h:i A" }}
+            </div>
+          </div>
+
+          <div class="row mb-3">
+            <div class="col-6">
+              <strong>Payment Method:</strong>
+            </div>
+            <div class="col-6 text-end">{{ order.payment_method|title }}</div>
+          </div>
+
+          <div class="row mb-3">
+            <div class="col-6">
+              <strong>Payment Status:</strong>
+            </div>
+            <div class="col-6 text-end">
+              {% if order.payment_status == 'completed' %}
+              <span class="badge bg-success">Completed</span>
+              {% elif order.payment_status == 'pending' %}
+              <span class="badge bg-warning">Pending</span>
+              {% elif order.payment_status == 'failed' %}
+              <span class="badge bg-danger">Failed</span>
+              {% else %}
+              <span class="badge bg-secondary">{{
+                order.payment_status|title
+              }}</span>
+              {% endif %}
+            </div>
+          </div>
+
+          {% if order.transaction_id %}
+          <div class="row">
+            <div class="col-6">
+              <strong>Transaction ID:</strong>
+            </div>
+            <div class="col-6 text-end">
+              <code>{{ order.transaction_id }}</code>
+            </div>
+          </div>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- Order Items -->
+      <div class="card mb-4">
+        <div class="card-header">
+          <h5 class="mb-0">Purchased Courses</h5>
+        </div>
+        <div class="card-body">
+          {% for item in order_items %}
+          <div class="d-flex align-items-center mb-3 pb-3 border-bottom">
+            <img
+              src="{{ item.course.thumbnail_image.url }}"
+              alt="{{ item.course.title }}"
+              class="rounded me-3"
+              style="width: 100px; height: 70px; object-fit: cover"
+            />
+            <div class="flex-grow-1">
+              <h6 class="mb-1">
+                <a
+                  href="{% url 'courses:course_detail' item.course.slug %}"
+                  class="text-decoration-none text-dark"
+                >
+                  {{ item.course.title }}
+                </a>
+              </h6>
+              <p class="text-muted small mb-0">
+                By {{ item.course.instructor.get_full_name }}
+              </p>
+            </div>
+            <div class="text-end">
+              <p class="mb-2">
+                <strong class="text-primary">${{ item.price }}</strong>
+              </p>
+              {% if order.payment_status == 'completed' %}
+              <a
+                href="{% url 'courses:course_player' item.course.slug %}"
+                class="btn btn-sm btn-primary"
+              >
+                <i class="fas fa-play"></i> Go to Course
+              </a>
+              {% endif %}
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+    <!-- Price Summary -->
+    <div class="col-lg-4">
+      <div class="card">
+        <div class="card-header">
+          <h5 class="mb-0">Payment Summary</h5>
+        </div>
+        <div class="card-body">
+          <div class="d-flex justify-content-between mb-2">
+            <span>Subtotal:</span>
+            <span>${{ order.total_amount }}</span>
+          </div>
+
+          {% if order.discount_amount > 0 %}
+          <div class="d-flex justify-content-between mb-2 text-success">
+            <span>Discount:</span>
+            <span>-${{ order.discount_amount }}</span>
+          </div>
+          {% endif %}
+
+          <hr />
+
+          <div class="d-flex justify-content-between mb-3">
+            <strong>Total Paid:</strong>
+            <strong class="text-primary fs-4">${{ order.final_amount }}</strong>
+          </div>
+
+          {% if order.payment_status == 'completed' %}
+          <div class="alert alert-success mb-0">
+            <i class="fas fa-check-circle"></i> Payment completed successfully
+          </div>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- Invoice Action Buttons -->
+      <div class="mt-3">
+        <div class="d-grid gap-2">
+          <button id="previewInvoiceBtn" class="btn btn-outline-primary">
+            <i class="fas fa-eye"></i> Preview Invoice
+          </button>
+          <button id="downloadInvoiceBtn" class="btn btn-primary">
+            <i class="fas fa-file-pdf"></i> Download Invoice
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Hidden invoice content for PDF generation -->
+<div id="invoiceContent" style="display: none;">
+  <div style="padding: 20px; font-family: Arial, sans-serif;">
+    <div style="text-align: center; margin-bottom: 30px;">
+      <h1 style="margin: 0; color: #0052cc;">CodeLearn</h1>
+      <p style="margin: 5px 0; color: #666;">Online Learning Platform</p>
+    </div>
+
+    <div style="border-bottom: 2px solid #0052cc; padding-bottom: 20px; margin-bottom: 20px;">
+      <h2 style="margin: 0 0 20px 0; color: #333;">INVOICE</h2>
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+        <div>
+          <p style="margin: 5px 0;"><strong>Order Number:</strong> {{ order.order_number }}</p>
+          <p style="margin: 5px 0;"><strong>Order Date:</strong> {{ order.created_at|date:"F d, Y" }}</p>
+          <p style="margin: 5px 0;"><strong>Payment Method:</strong> {{ order.payment_method|title }}</p>
+        </div>
+        <div style="text-align: right;">
+          <p style="margin: 5px 0;"><strong>Payment Status:</strong> 
+            {% if order.payment_status == 'completed' %}
+            Completed
+            {% endif %}
+          </p>
+          {% if order.transaction_id %}
+          <p style="margin: 5px 0;"><strong>Transaction ID:</strong> {{ order.transaction_id }}</p>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <div style="margin-bottom: 20px;">
+      <h3 style="margin: 0 0 15px 0; color: #333;">BILL TO</h3>
+      <p style="margin: 5px 0;"><strong>{{ user.get_full_name }}</strong></p>
+      <p style="margin: 5px 0;">{{ user.email }}</p>
+    </div>
+
+    <div style="margin-bottom: 20px;">
+      <table style="width: 100%; border-collapse: collapse;">
+        <thead>
+          <tr style="background-color: #f5f5f5; border-bottom: 2px solid #0052cc;">
+            <th style="padding: 12px; text-align: left; font-weight: bold; color: #333;">Course Name</th>
+            <th style="padding: 12px; text-align: right; font-weight: bold; color: #333;">Price</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in order_items %}
+          <tr style="border-bottom: 1px solid #eee;">
+            <td style="padding: 12px; color: #666;">{{ item.course.title }}</td>
+            <td style="padding: 12px; text-align: right; color: #666;">${{ item.price }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <div style="margin-left: auto; width: 300px;">
+      <div style="display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #ddd;">
+        <span>Subtotal:</span>
+        <span>${{ order.total_amount }}</span>
+      </div>
+      {% if order.discount_amount > 0 %}
+      <div style="display: flex; justify-content: space-between; padding: 10px 0; color: #28a745;">
+        <span>Discount:</span>
+        <span>-${{ order.discount_amount }}</span>
+      </div>
+      {% endif %}
+      <div style="display: flex; justify-content: space-between; padding: 15px 0; border-top: 2px solid #0052cc; font-weight: bold; font-size: 18px; color: #0052cc;">
+        <span>Total Paid:</span>
+        <span>${{ order.final_amount }}</span>
+      </div>
+    </div>
+
+    <div style="margin-top: 30px; padding-top: 20px; border-top: 1px solid #ddd; color: #999; font-size: 12px;">
+      <p style="margin: 5px 0;">Thank you for your purchase!</p>
+      <p style="margin: 5px 0;">For support, please contact us at support@codelearn.com</p>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<script>
+  document.getElementById('previewInvoiceBtn').addEventListener('click', function() {
+    const invoiceContent = document.getElementById('invoiceContent').innerHTML;
+    const previewModal = new bootstrap.Modal(document.getElementById('invoicePreviewModal'));
+    document.getElementById('invoicePreviewContent').innerHTML = invoiceContent;
+    previewModal.show();
+  });
+
+  document.getElementById('downloadInvoiceBtn').addEventListener('click', function() {
+    const invoiceContent = document.getElementById('invoiceContent').innerHTML;
+    
+    const element = document.createElement('div');
+    element.innerHTML = invoiceContent;
+    
+    const opt = {
+      margin: 10,
+      filename: 'invoice-{{ order.order_number }}.pdf',
+      image: { type: 'jpeg', quality: 0.98 },
+      html2canvas: { scale: 2 },
+      jsPDF: { orientation: 'portrait', unit: 'mm', format: 'a4' }
+    };
+    
+    html2pdf().set(opt).from(element).save();
+  });
+
+  // Print functionality for preview
+  document.getElementById('printInvoiceBtn').addEventListener('click', function() {
+    const printWindow = window.open('', '', 'height=600,width=800');
+    const invoiceContent = document.getElementById('invoiceContent').innerHTML;
+    printWindow.document.write('<html><head><title>Invoice - {{ order.order_number }}</title>');
+    printWindow.document.write('<style>body { font-family: Arial, sans-serif; margin: 20px; }</style>');
+    printWindow.document.write('</head><body>');
+    printWindow.document.write(invoiceContent);
+    printWindow.document.write('</body></html>');
+    printWindow.document.close();
+    printWindow.print();
+  });
+</script>
+
+<!-- Invoice Preview Modal -->
+<div class="modal fade" id="invoicePreviewModal" tabindex="-1" aria-labelledby="invoicePreviewLabel" aria-hidden="true">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="invoicePreviewLabel">Invoice Preview</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body" style="max-height: 70vh; overflow-y: auto;">
+        <div id="invoicePreviewContent"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+        <button type="button" id="printInvoiceBtn" class="btn btn-info">
+          <i class="fas fa-print"></i> Print
+        </button>
+        <button type="button" class="btn btn-primary" data-bs-dismiss="modal" onclick="document.getElementById('downloadInvoiceBtn').click()">
+          <i class="fas fa-file-pdf"></i> Download
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
